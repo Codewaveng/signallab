@@ -2,7 +2,7 @@ SIGNAL LAB  -  strategy signals on live Hyperliquid prices
 Research and testing only. Not financial advice.
 
 WHAT IT DOES
-  - Watches BTC, ETH and SOL every minute (live Hyperliquid perp prices;
+  - Watches 20 liquid pairs every time a candle closes (live Hyperliquid perp prices;
     Bybit, OKX and Binance are backups).
   - Runs 4 strategies: SMC, ICT Silver Bullet, Wyckoff, Price Action.
     (Volume Profile was removed: worst results in backtests.)
@@ -46,7 +46,9 @@ OPTION B - RUN IT ON YOUR PC
   Test without internet:  node server.js --demo   (fake prices, clearly labelled)
 
 SETTINGS (environment variables, all optional)
-  SYMBOLS            coins to watch, default BTCUSDT,ETHUSDT,SOLUSDT
+  SYMBOLS            coins to watch, comma separated (e.g. BTCUSDT,ETHUSDT). Default: 20 liquid
+                     Hyperliquid perps: BTC ETH SOL XRP ZEC XMR NEAR LIT TRUMP kPEPE ENA AAVE ZRO
+                     DOGE UNI SUI BNB ADA LINK VVV
   TARGET_R           take-profit size in R, default 2
   MAX_BARS           candles before a trade is closed at market, default 96
   LIMIT_EXPIRY_BARS  candles a limit order waits to fill, default 16

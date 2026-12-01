@@ -66,13 +66,24 @@ async function poll() {
     setBot('err', 'Can\'t reach the bot. Is the server running?');
   }
 }
+function syncCoinPicker() {
+  const sel = $('bSym');
+  const want = state.symbols.join(',');
+  if (sel.dataset.syms === want) return;
+  const cur = sel.value;
+  sel.textContent = '';
+  for (const sym of state.symbols) sel.append(h('option', { value: sym }, coinOf(sym)));
+  if (state.symbols.includes(cur)) sel.value = cur;
+  sel.dataset.syms = want;
+}
 function onState() {
   const st = state;
+  syncCoinPicker();
   $('demoBanner').hidden = !st.demo;
   if (st.error && !st.lastScan) setBot('err', 'Starting… ' + st.error);
   else if (st.error) setBot('err', 'Market data problem: ' + st.error.slice(0, 140));
   else if (!st.lastScan) setBot('', 'Bot is starting its first scan…');
-  else setBot('ok', `Bot is watching ${st.symbols.map(coinOf).join(', ')} · checked ${ago(st.lastScan)} · prices from ${st.source}`);
+  else setBot('ok', `Bot is watching ${watchText()} · checked ${ago(st.lastScan)} · prices from ${st.source}`);
 
   // new / finished signal alerts
   const ids = new Map(st.signals.map(s => [s.id, s.status]));
@@ -188,7 +199,7 @@ function renderLive() {
   const a = $('activeCards'); a.textContent = '';
   if (!active.length) a.append(h('div', { class: 'empty-big' },
     h('b', {}, 'No active signals right now.'), h('br'),
-    `The bot checks ${state.symbols.map(coinOf).join(', ')} every ${state.scanEvery} seconds. When a setup appears, a card shows up here with the exact order to place`,
+    `The bot watches ${state.symbols.length} pairs (${state.symbols.map(coinOf).join(', ')}) and checks each one every time a candle closes. When a setup passes the rules, a card shows up here with the exact order to place`,
     state.telegram && state.telegram.linked ? ' and you get a Telegram message.' : '.',
     h('br'), 'Good setups can take hours. That is normal.'));
   for (const s of active) a.append(card(s));
@@ -523,7 +534,7 @@ function renderGuide() {
     h('p', { class: 'lead' }, 'A bot that watches the crypto market for you, using 5 well-known trading strategies. When one of them sees a setup, you get a signal. Then the bot follows that signal to the end and records whether it made or lost money, so you can see which strategy actually works.'),
     h('h3', {}, 'What the bot does, step by step'),
     h('ol', { class: 'steps' },
-      h('li', {}, 'Every minute it downloads the latest BTC, ETH and SOL perpetual prices from Hyperliquid.'),
+      h('li', {}, 'Every time a candle closes, it downloads the latest perpetual prices from Hyperliquid for every pair it watches.'),
       h('li', {}, 'It runs all 4 strategies on those prices. Each strategy has strict rules, so it never guesses.'),
       h('li', {}, 'When a rule is met, it sends a signal: LONG or SHORT, the strategy name, the time, the order to place, stop loss and take profit.'),
       h('li', {}, 'It keeps watching. A limit order that never fills is marked expired. A trade ends when it hits take profit (profit) or stop loss (loss), or after a time limit.'),
@@ -565,6 +576,7 @@ renderGuide();
 poll();
 setInterval(poll, 15000);
 setInterval(() => { if (state) { renderKpis(); if (tab === 'live') renderLive(); onStateStatusOnly(); } }, 30000);
-function onStateStatusOnly() { if (state && state.lastScan && !state.error) setBot('ok', `Bot is watching ${state.symbols.map(coinOf).join(', ')} · checked ${ago(state.lastScan)} · prices from ${state.source}`); }
+function onStateStatusOnly() { if (state && state.lastScan && !state.error) setBot('ok', `Bot is watching ${watchText()} · checked ${ago(state.lastScan)} · prices from ${state.source}`); }
+function watchText() { const c = state.symbols.map(coinOf); return c.length > 5 ? `${c.length} pairs (${c.slice(0, 4).join(', ')}…)` : c.join(', '); }
 window.addEventListener('resize', () => { if (state && tab === 'perf') renderPerf(); });
 })();

@@ -19,7 +19,11 @@ Object.assign(env, process.env);
 for (const a of process.argv.slice(2)) { const m = /^--([A-Z_]+)=(.*)$/.exec(a); if (m) env[m[1]] = m[2]; } // e.g. --PORT=9000
 const PORT = +env.PORT || 8791;
 const DEMO = env.DEMO_DATA === '1' || process.argv.includes('--demo'); // generated prices, for testing only
-const SYMBOLS = (env.SYMBOLS || 'BTCUSDT,ETHUSDT,SOLUSDT').split(',').map(s => s.trim().toUpperCase()).filter(s => /^[A-Z0-9]{2,20}$/.test(s));
+// Default watchlist: 20 liquid Hyperliquid perps, chosen 2026-12-01 from the top-40 by 24h volume.
+// Dropped from the top 26: HYPE (0 wins in 9 A-grade backtest trades), WLFI, PUMP, XTEN, CASHCAT, SKY (thin/new or poor results).
+const DEFAULT_PAIRS = 'BTC,ETH,SOL,XRP,ZEC,XMR,NEAR,LIT,TRUMP,kPEPE,ENA,AAVE,ZRO,DOGE,UNI,SUI,BNB,ADA,LINK,VVV'
+  .split(',').map(c => c.toUpperCase() + 'USDT').join(',');
+const SYMBOLS = (env.SYMBOLS || DEFAULT_PAIRS).split(',').map(s => s.trim().toUpperCase()).filter(s => /^[A-Z0-9]{2,20}$/.test(s));
 const SCAN_SECONDS = Math.max(20, +env.SCAN_SECONDS || 60);
 const BACKFILL_BARS = Math.max(1, +env.BACKFILL_BARS || 2);     // on boot, only signals this fresh are recorded
 const DATA_DIR = env.DATA_DIR || path.join(__dirname, 'data');
@@ -83,25 +87,41 @@ async function binance(sym, tf, total) {
   return out;
 }
 // Hyperliquid perps (main source). One request returns up to 5000 candles.
+// Requests go out one at a time with a gap, so 20 pairs stay well inside Hyperliquid's rate limit.
+let hlChain = Promise.resolve();
+function hlRequest(body) {
+  const run = hlChain.then(async () => {
+    for (let k = 0; k < 4; k++) {
+      const r = await fetch('https://api.hyperliquid.xyz/info', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'signal-lab/2.0' },
+        body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
+      });
+      if (r.status === 429) { await new Promise(res => setTimeout(res, 4000 * (k + 1))); continue; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }
+    throw new Error('rate limited');
+  });
+  hlChain = run.catch(() => {}).then(() => new Promise(res => setTimeout(res, 1200)));
+  return run;
+}
+// Hyperliquid names 1000x meme coins with a lowercase k (kPEPE, kBONK, kSHIB...)
+const hlCoin = sym => { const c = sym.replace(/(USDT|USDC|USD|PERP)$/, ''); return /^K(PEPE|SHIB|BONK|FLOKI|LUNC|DOGS|NEIRO)$/.test(c) ? 'k' + c.slice(1) : c; };
+async function hyperliquidRange(sym, tf, startTime, endTime) {
+  const j = await hlRequest({ type: 'candleSnapshot', req: { coin: hlCoin(sym), interval: tf, startTime, endTime } });
+  if (!Array.isArray(j)) throw new Error('unexpected reply');
+  return j.map(c => [+c.t, +c.o, +c.h, +c.l, +c.c, +c.v]);
+}
 async function hyperliquid(sym, tf, total) {
-  const coin = sym.replace(/(USDT|USDC|USD|PERP)$/, '');
   const step = E.TF_MS[tf];
   let out = [], end = Date.now();
   while (out.length < total) {
     const want = Math.min(5000, total - out.length);
-    const r = await fetch('https://api.hyperliquid.xyz/info', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'User-Agent': 'signal-lab/2.0' },
-      body: JSON.stringify({ type: 'candleSnapshot', req: { coin, interval: tf, startTime: end - (want + 1) * step, endTime: end } }),
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const j = await r.json();
-    if (!Array.isArray(j)) throw new Error('unexpected reply');
-    const rows = j.map(c => [+c.t, +c.o, +c.h, +c.l, +c.c, +c.v]).filter(x => x[0] < (out.length ? out[0][0] : Infinity));
+    const rows = (await hyperliquidRange(sym, tf, end - (want + 1) * step, end)).filter(x => x[0] < (out.length ? out[0][0] : Infinity));
     if (!rows.length) break;
     out = rows.concat(out);
     end = rows[0][0] - 1;
-    if (j.length < want - 2) break; // no older history
+    if (rows.length < want - 2) break; // no older history
   }
   return out;
 }
@@ -126,10 +146,30 @@ function demoRows(sym, tf, total) {
 }
 
 const cache = new Map();
+const hlStore = new Map(); // sym|tf -> candles kept in memory, topped up with only the newest candles
 let lastSource = '', lastError = '';
 async function candles(sym, tf, total) {
   const key = `${sym}|${tf}|${total}`, hit = cache.get(key);
   if (hit && Date.now() - hit.at < 20000) return hit.v;
+  // fast path: top up the stored Hyperliquid series with the candles since the last one
+  const sk = `${sym}|${tf}`, have = hlStore.get(sk), step = E.TF_MS[tf];
+  if (!DEMO && have && (have.length >= total || have.full)) {
+    try {
+      const last = have[have.length - 1].t;
+      if (Date.now() - last >= 2 * step) { // a newer candle has closed since the last one we have
+        const fresh = await hyperliquidRange(sym, tf, last, Date.now());
+        const byT = new Map(have.map(b => [b.t, b]));
+        for (const [t, o, h, l, c, v] of fresh) if (t + step - 1 <= Date.now()) byT.set(t, { t, o, h, l, c, v, ct: t + step - 1 });
+        const merged = [...byT.values()].sort((a, b) => a.t - b.t).slice(-6000);
+        merged.full = have.full;
+        hlStore.set(sk, merged);
+      }
+      const series = hlStore.get(sk);
+      const v = { candles: series.slice(-total), source: 'Hyperliquid' };
+      cache.set(key, { at: Date.now(), v }); lastSource = 'Hyperliquid';
+      return v;
+    } catch (e) { hlStore.delete(sk); }
+  }
   let rows, source, errors = [];
   if (DEMO) { rows = demoRows(sym, tf, total); source = 'TEST DATA'; }
   else for (const [name, fn] of SOURCES) {
@@ -137,12 +177,16 @@ async function candles(sym, tf, total) {
     catch (e) { errors.push(`${name}: ${e.cause ? e.cause.code || e.cause.message : e.message}`); }
   }
   if (!rows) throw new Error('No exchange answered (' + errors.join(' | ') + ')');
-  const step = E.TF_MS[tf], now = Date.now(), seen = new Set(), out = [];
+  const now = Date.now(), seen = new Set(), out = [];
   for (const [t, o, h, l, c, v] of rows) {
     if (seen.has(t) || t + step - 1 > now) continue; // skip duplicates and the candle still forming
     seen.add(t); out.push({ t, o, h, l, c, v, ct: t + step - 1 });
   }
   out.sort((a, b) => a.t - b.t);
+  if (source === 'Hyperliquid' && (!have || out.length >= have.length)) {
+    const keep = out.slice(-6000); keep.full = out.length < total; // full = no older history exists
+    hlStore.set(sk, keep);
+  }
   const v = { candles: out, source };
   cache.set(key, { at: Date.now(), v });
   lastSource = source;
@@ -180,13 +224,19 @@ function lossesToday() {
 
 const bootAt = Date.now();
 let dailyStopSent = '';
+const lastDone = new Map();
 let lastScan = 0, scanning = false, scans = 0;
 async function scan() {
   if (scanning) return; scanning = true;
   const errs = [];
   for (const sym of SYMBOLS) for (const [tf, strats] of Object.entries(PLAN)) {
+    // only work when a new candle has closed on this market (nothing can change in between)
+    const doneKey = sym + '|' + tf, step0 = E.TF_MS[tf];
+    const latestClosed = Math.floor(Date.now() / step0) * step0 - step0;
+    if (lastDone.get(doneKey) === latestClosed) continue;
     try {
       const m = await market(sym, tf, 1500);
+      if (m.ltf.length && m.ltf[m.ltf.length - 1].t === latestClosed) lastDone.set(doneKey, latestClosed);
       if (m.ltf.length < 200) throw new Error('not enough candles');
       const enabled = Object.fromEntries(Object.keys(E.STRATEGIES).map(k => [k, strats.includes(k)]));
       const { signals: found } = E.runStrategies(m.ltf, m.htf, Object.assign({}, SETTINGS, { enabled }));
