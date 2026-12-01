@@ -4,7 +4,8 @@ Research and testing only. Not financial advice.
 WHAT IT DOES
   - Watches BTC, ETH and SOL every minute (live Hyperliquid perp prices;
     Bybit, OKX and Binance are backups).
-  - Runs 5 strategies: SMC, ICT Silver Bullet, Wyckoff, Volume Profile, Price Action.
+  - Runs 4 strategies: SMC, ICT Silver Bullet, Wyckoff, Price Action.
+    (Volume Profile was removed: worst results in backtests.)
   - Sends a signal with: LONG/SHORT, strategy, time, order type (limit or market/CMP),
     entry, stop loss, take profit and position size.
   - Follows every signal by itself: expired (limit never filled), PROFIT (TP hit),

@@ -323,7 +323,7 @@ function drawCurve(cv, legendEl, series) {
 let btData = null, btChart = null;
 $('btRun').onclick = async () => {
   const b = $('btRun'); b.disabled = true; b.textContent = 'Running…';
-  const out = $('btOut'); out.textContent = ''; out.append(h('div', { class: 'empty-big' }, 'Downloading past prices and replaying all 5 strategies…'));
+  const out = $('btOut'); out.textContent = ''; out.append(h('div', { class: 'empty-big' }, 'Downloading past prices and replaying all 4 strategies…'));
   try {
     const q = new URLSearchParams({ symbol: $('bSym').value, tf: $('bTf').value, bars: $('bBars').value, rr: $('bRr').value });
     const r = await fetch('/api/backtest?' + q);
@@ -524,7 +524,7 @@ function renderGuide() {
     h('h3', {}, 'What the bot does, step by step'),
     h('ol', { class: 'steps' },
       h('li', {}, 'Every minute it downloads the latest BTC, ETH and SOL perpetual prices from Hyperliquid.'),
-      h('li', {}, 'It runs all 5 strategies on those prices. Each strategy has strict rules, so it never guesses.'),
+      h('li', {}, 'It runs all 4 strategies on those prices. Each strategy has strict rules, so it never guesses.'),
       h('li', {}, 'When a rule is met, it sends a signal: LONG or SHORT, the strategy name, the time, the order to place, stop loss and take profit.'),
       h('li', {}, 'It keeps watching. A limit order that never fills is marked expired. A trade ends when it hits take profit (profit) or stop loss (loss), or after a time limit.'),
       h('li', {}, 'Every result goes into History and Win rate, so after a few weeks you can see which strategy deserves your trust.')),
@@ -539,7 +539,7 @@ function renderGuide() {
       h('dt', {}, 'R'), h('dd', {}, '1R is the amount you risk on one trade. With a $10,000 demo and 0.5% risk, 1R = $50. "+2R" means you made twice what you risked ($100). "−1R" means the stop was hit ($50 lost).'),
       h('dt', {}, 'Position size'), h('dd', {}, 'How much coin to buy or sell so that hitting the stop only costs your chosen risk. Change your account size and risk in Settings (the gear icon).'),
       h('dt', {}, 'Win rate'), h('dd', {}, 'Out of all finished trades, how many made money. With a 2R target you only need to win more than about 34% of trades to make money overall.')),
-    h('h3', {}, 'The 5 strategies in plain English'),
+    h('h3', {}, 'The 4 strategies in plain English'),
     h('div', { class: 'strat-explain' }, ...Object.values(S).map(s => h('div', { style: `--c:${s.color}` }, h('b', {}, `${s.name} `), h('span', { style: 'color:var(--muted)' }, `(${s.tf} candles)`), h('br'), s.plain))),
     h('h3', {}, 'Copying a signal on Hyperliquid'),
     h('ol', { class: 'steps' },

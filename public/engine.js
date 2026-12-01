@@ -11,8 +11,8 @@
             plain: 'Same idea as SMC, but only during one hour of the day (10-11am New York) when big moves often start.' },
     wyck: { name: 'Wyckoff',           short: 'WY',  color: '#e8962f', tf: '15m',
             plain: 'Price goes sideways, then fakes a breakout on heavy volume and snaps back inside. Big buyers or sellers often do this before the real move.' },
-    vp:   { name: 'Volume Profile',    short: 'VP',  color: '#14a89a', tf: '15m',
-            plain: 'Finds the price zone where most trading happened. Buys when price is rejected at the cheap edge, sells at the expensive edge.' },
+    // Volume Profile was removed on 2026-12-01: worst A-grade results in backtests
+    // (18 trades, 22% wins, -11.3R across BTC/ETH/SOL). Its rules are kept below but switched off.
     pa:   { name: 'Price Action',      short: 'PA',  color: '#e64980', tf: '15m',
             plain: 'Classic chart reading: a strong reversal candle (pin bar or engulfing) right at support or resistance, in the direction of the bigger trend.' },
   };
@@ -35,7 +35,7 @@
     trendEma: 200,        // price must be on the right side of the 200 EMA
     minRoomR: 1,          // the next opposite swing level must be at least this far away (in R)
     minGrade: 'A',        // grades A+ and A are "approved" and get sent
-    enabled: { smc: true, ict: true, wyck: true, vp: true, pa: true },
+    enabled: { smc: true, ict: true, wyck: true, vp: false, pa: true },
   };
   const GRADE_RANK = { 'A+': 3, A: 2, B: 1, C: 0 };
 
