@@ -1,0 +1,14 @@
+{
+  "name": "signal-lab",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Crypto strategy signal bot (SMC, ICT, Wyckoff, Volume Profile, Price Action) with live tracking. Demo and research only.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node server.js --demo"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

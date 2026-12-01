@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Signal Lab</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233b5bdb'/%3E%3Cpath d='M6 21l6-7 5 4 9-10' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--accent)"/><path d="M6 21l6-7 5 4 9-10" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div>
+        <div class="name">Signal Lab</div>
+        <div class="tag">Strategy signals on live Hyperliquid prices</div>
+      </div>
+    </div>
+    <div class="top-right">
+      <div class="bot-status" id="botStatus"><span class="pulse"></span><span id="botText">Connecting to the bot…</span></div>
+      <button class="icon-btn" id="settingsBt" aria-label="Settings" title="Settings">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="banner" id="demoBanner" hidden>These are generated TEST prices, not the real market. Use this only to see how the bot works.</div>
+
+  <section class="kpis" aria-label="Bot performance summary">
+    <div class="kpi"><div class="k-label">Win rate</div><div class="k-value" id="kWin">–</div><div class="k-sub" id="kWinSub">No finished trades yet</div></div>
+    <div class="kpi"><div class="k-label">Profit / loss</div><div class="k-value" id="kPnl">–</div><div class="k-sub" id="kPnlSub">on your demo settings</div></div>
+    <div class="kpi"><div class="k-label">Active right now</div><div class="k-value" id="kActive">0</div><div class="k-sub" id="kActiveSub">running or waiting</div></div>
+    <div class="kpi"><div class="k-label">Signals sent</div><div class="k-value" id="kTotal">0</div><div class="k-sub" id="kTotalSub">since the bot started</div></div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="live" aria-selected="true">Live signals</button>
+    <button role="tab" data-tab="history" aria-selected="false">History</button>
+    <button role="tab" data-tab="perf" aria-selected="false">Win rate</button>
+    <button role="tab" data-tab="backtest" aria-selected="false">Backtest</button>
+    <button role="tab" data-tab="guide" aria-selected="false">How it works</button>
+    <label class="onlyA" title="A-grade = passed all must-have trader rules. These are the only ones sent to Telegram."><input type="checkbox" id="onlyA"> A-grade signals only</label>
+  </nav>
+
+  <!-- LIVE -->
+  <section class="panel" id="tab-live">
+    <div class="section-head"><h2>Active signals</h2><p>Copy these on your demo. Each card tells you exactly what order to place.</p></div>
+    <div class="cards" id="activeCards"></div>
+    <div class="section-head" style="margin-top:28px"><h2>Just finished</h2><p>The bot follows every signal to the end and tells you if it made or lost money.</p></div>
+    <div class="cards" id="doneCards"></div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="panel" id="tab-history" hidden>
+    <div class="section-head"><h2>Signal history</h2><p>Every signal the bot has sent, with its final result.</p></div>
+    <div class="filters">
+      <label>Strategy <select id="fStrat"><option value="">All strategies</option></select></label>
+      <label>Coin <select id="fSym"><option value="">All coins</option></select></label>
+      <label>Result <select id="fRes">
+        <option value="">All results</option><option value="win">Profit</option><option value="loss">Loss</option>
+        <option value="active">Still active</option><option value="noentry">No trade (expired / missed)</option></select></label>
+      <button class="btn ghost" id="csvBt">Download CSV</button>
+    </div>
+    <div class="table-wrap"><table class="tbl" id="histTable">
+      <thead><tr><th>Sent</th><th>Coin</th><th>Signal</th><th>Strategy</th><th>Order</th><th>Entry</th><th>Stop loss</th><th>Take profit</th><th>Result</th><th>Profit</th></tr></thead>
+      <tbody></tbody></table></div>
+    <p class="hint" id="histSummary"></p>
+  </section>
+
+  <!-- PERFORMANCE -->
+  <section class="panel" id="tab-perf" hidden>
+    <div class="section-head"><h2>Which strategy is winning?</h2><p>Live results since the bot started. Give each strategy at least 20 finished trades before you trust the number.</p></div>
+    <div class="verdict" id="perfVerdict"></div>
+    <div class="strat-grid" id="perfGrid"></div>
+    <div class="card-flat" style="margin-top:16px">
+      <h3>Profit over time</h3>
+      <p class="hint">Each line is one strategy. Going up means it's making money. Measured in R (1R = what you risk on one trade).</p>
+      <canvas id="perfCurve" class="curve"></canvas>
+      <div class="legend" id="perfLegend"></div>
+    </div>
+    <div class="card-flat" style="margin-top:16px">
+      <h3>By coin</h3>
+      <div class="table-wrap"><table class="tbl" id="coinTable"><thead><tr><th>Coin</th><th>Finished trades</th><th>Win rate</th><th>Profit</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- BACKTEST -->
+  <section class="panel" id="tab-backtest" hidden>
+    <div class="section-head"><h2>Backtest</h2><p>Replays the strategies on past prices to see how they would have done. Takes a few seconds.</p></div>
+    <div class="filters">
+      <label>Coin <select id="bSym"><option value="BTCUSDT">BTC</option><option value="ETHUSDT">ETH</option><option value="SOLUSDT">SOL</option><option value="HYPEUSDT">HYPE</option><option value="XRPUSDT">XRP</option><option value="DOGEUSDT">DOGE</option></select></label>
+      <label>Candle size <select id="bTf"><option value="5m">5 minutes</option><option value="15m" selected>15 minutes</option><option value="1h">1 hour</option></select></label>
+      <label>How far back <select id="bBars"><option value="1500">Short</option><option value="3000" selected>Medium</option><option value="6000">Long</option></select></label>
+      <label>Target <select id="bRr"><option value="1">1R (small, hits often)</option><option value="1.5">1.5R</option><option value="2" selected>2R (balanced)</option><option value="3">3R (big, hits less)</option></select></label>
+      <button class="btn primary" id="btRun">Run backtest</button>
+    </div>
+    <div id="btOut"><div class="empty-big">Pick a coin and press <b>Run backtest</b>. Tip: the ICT Silver Bullet only works on 5-minute candles.</div></div>
+  </section>
+
+  <!-- GUIDE -->
+  <section class="panel guide" id="tab-guide" hidden></section>
+
+  <footer class="foot">Demo and research only. Not financial advice. Past results don't promise future results.</footer>
+</div>
+
+<!-- chart dialog -->
+<dialog id="chartDlg" aria-labelledby="chartTitle">
+  <div class="dlg-head"><h3 id="chartTitle">Chart</h3><button class="icon-btn" id="chartClose" aria-label="Close">✕</button></div>
+  <div id="chartBox"></div>
+  <p class="hint" id="chartNote"></p>
+</dialog>
+
+<!-- settings dialog -->
+<dialog id="setDlg" aria-labelledby="setTitle">
+  <div class="dlg-head"><h3 id="setTitle">Your demo settings</h3><button class="icon-btn" id="setClose" aria-label="Close">✕</button></div>
+  <p class="hint">Used to turn results into dollars and to work out how big each position should be.</p>
+  <div class="form">
+    <label>Demo account size ($)<input type="number" id="sAcct" min="100" step="100"></label>
+    <label>Risk per trade (% of account)<input type="number" id="sRisk" min="0.1" max="5" step="0.1"></label>
+    <label class="check"><input type="checkbox" id="sSound"> Play a sound on new signals</label>
+    <label class="check"><input type="checkbox" id="sNotify"> Show desktop notifications</label>
+  </div>
+  <p class="hint" id="sExample"></p>
+  <div class="tg-box">
+    <div class="tg-head"><b>Telegram alerts</b><span class="res" id="tgPill">Off</span></div>
+    <p class="hint" id="tgText"></p>
+    <button class="btn small" id="tgTest" hidden>Send a test message</button>
+  </div>
+  <div style="text-align:right;margin-top:12px"><button class="btn primary" id="setSave">Save</button></div>
+</dialog>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

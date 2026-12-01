@@ -1,0 +1,28 @@
+# Render blueprint for Signal Lab.
+# Frankfurt is used on purpose: the backup feeds (Bybit, Binance) block US servers.
+# "starter" plan + disk keeps the bot running 24/7 and keeps your signal history.
+# For the free plan, change plan to "free" and delete the disk block
+# (history then resets whenever Render restarts the app, and the app sleeps
+# after 15 minutes without visitors unless something pings /health).
+services:
+  - type: web
+    name: signal-lab
+    runtime: node
+    region: frankfurt
+    plan: starter
+    buildCommand: echo "no build needed"
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: SYMBOLS
+        value: BTCUSDT,ETHUSDT,SOLUSDT
+      - key: DATA_DIR
+        value: /var/data
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+    disk:
+      name: signal-data
+      mountPath: /var/data
+      sizeGB: 1
