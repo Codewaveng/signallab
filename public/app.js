@@ -1,6 +1,8 @@
 (() => {
 'use strict';
 const E = window.Engine, S = E.STRATEGIES;
+// strategies the bot actually runs (others stay defined so old records still display)
+const ACTIVE = Object.fromEntries(Object.entries(S).filter(([k]) => E.DEFAULTS.enabled[k]));
 const $ = id => document.getElementById(id);
 
 // ---------- tiny DOM helper (all text goes in as text, never HTML) ----------
@@ -182,9 +184,12 @@ function stateBox(s) {
     case 'pending': return box('pending', '⏳', 'Waiting for price to reach your entry',
       s.expiresAt ? `If it hasn't filled by ${when(s.expiresAt)} (${until(s.expiresAt)}), cancel the order. The bot will mark it expired.` : '');
     case 'open': return box('open', '▶', `Trade is running · now ${sgnR(s.liveR || 0)} (${sgnUsd(s.liveR || 0)})`,
-      s.timeLimit ? `Closes by itself at ${when(s.timeLimit)} if neither SL nor TP is hit.` : '');
+      (s.beOn ? `🛡 Stop moved to entry (${fmtP(s.entry)}): this trade can no longer lose. ` : '') +
+      (s.exitRule ? 'Take profit as soon as price closes back past its 5-period average (the bot will tell you). ' : '') +
+      (s.timeLimit ? `Closes by itself at ${when(s.timeLimit)} if nothing else happens.` : ''));
     case 'win': return box('win', '✅', `PROFIT · take profit hit · ${sgnR(r)} (${sgnUsd(r)})`, `Closed ${when(s.closeT)}`);
-    case 'loss': return box('loss', '❌', `LOSS · stop loss hit · ${sgnR(r)} (${sgnUsd(r)})`, `Closed ${when(s.closeT)}`);
+    case 'loss': return box('loss', '❌', `LOSS · ${s.exitRule ? 'closed' : 'stop loss hit'} · ${sgnR(r)} (${sgnUsd(r)})`, `Closed ${when(s.closeT)}`);
+    case 'breakeven': return box('timeout', '🛡', `BREAKEVEN · stopped at entry · ${sgnR(r)} (${sgnUsd(r)})`, `The stop had been moved to entry after +1R, so only fees were lost. Closed ${when(s.closeT)}`);
     case 'timeout': return box('timeout', '⏱', `Closed at the time limit · ${sgnR(r)} (${sgnUsd(r)})`, `Neither SL nor TP was hit in time. Closed ${when(s.closeT)}`);
     case 'missed': return box('missed', '➖', 'No trade · missed', 'Price hit the target before your entry filled. Nothing gained or lost.');
     default: return box('expired', '➖', 'No trade · expired', 'Price never came back to the entry. Nothing gained or lost.');
@@ -223,9 +228,9 @@ function histRows() {
     (!fr || (fr === 'win' && E.isClosedTrade(s) && s.r > 0) || (fr === 'loss' && E.isClosedTrade(s) && s.r <= 0) ||
       (fr === 'active' && (s.status === 'open' || s.status === 'pending')) || (fr === 'noentry' && (s.status === 'expired' || s.status === 'missed'))));
 }
-const RES_TEXT = { win: 'Profit', loss: 'Loss', timeout: 'Time limit', open: 'Running', pending: 'Waiting', expired: 'Expired', missed: 'Missed' };
+const RES_TEXT = { win: 'Profit', loss: 'Loss', breakeven: 'Breakeven', timeout: 'Time limit', open: 'Running', pending: 'Waiting', expired: 'Expired', missed: 'Missed' };
 function renderHistory() {
-  fillFilter($('fStrat'), Object.entries(S).map(([k, s]) => [k, s.name]));
+  fillFilter($('fStrat'), Object.entries(ACTIVE).map(([k, s]) => [k, s.name]));
   fillFilter($('fSym'), [...new Set(state.signals.map(s => s.sym).concat(state.symbols))].map(x => [x, coinOf(x)]));
   const rows = histRows(), tb = $('histTable').querySelector('tbody');
   tb.textContent = '';
@@ -262,7 +267,7 @@ $('csvBt').onclick = () => {
 
 // ---------- performance ----------
 function renderPerf() {
-  const rows = Object.entries(S).map(([k, s]) => ({ k, s, st: E.stats(state.signals.filter(x => x.strat === k)) }));
+  const rows = Object.entries(ACTIVE).map(([k, s]) => ({ k, s, st: E.stats(state.signals.filter(x => x.strat === k)) }));
   const ranked = rows.filter(r => r.st.closed >= 5).sort((a, b) => b.st.totalR - a.st.totalR);
   const best = ranked[0] && ranked[0].st.totalR > 0 ? ranked[0] : null;
   const v = $('perfVerdict'); v.textContent = '';
@@ -334,7 +339,7 @@ function drawCurve(cv, legendEl, series) {
 let btData = null, btChart = null;
 $('btRun').onclick = async () => {
   const b = $('btRun'); b.disabled = true; b.textContent = 'Running…';
-  const out = $('btOut'); out.textContent = ''; out.append(h('div', { class: 'empty-big' }, 'Downloading past prices and replaying all 4 strategies…'));
+  const out = $('btOut'); out.textContent = ''; out.append(h('div', { class: 'empty-big' }, 'Downloading past prices and replaying the strategies…'));
   try {
     const q = new URLSearchParams({ symbol: $('bSym').value, tf: $('bTf').value, bars: $('bBars').value, rr: $('bRr').value });
     const r = await fetch('/api/backtest?' + q);
@@ -347,7 +352,7 @@ $('btRun').onclick = async () => {
 };
 function renderBacktest() {
   const d = btData, out = $('btOut'); out.textContent = '';
-  const rows = Object.entries(S).map(([k, s]) => ({ k, s, st: d.stats[k] }));
+  const rows = Object.entries(ACTIVE).map(([k, s]) => ({ k, s, st: d.stats[k] }));
   const ranked = rows.filter(r => r.st.closed >= 5).sort((a, b) => b.st.totalR - a.st.totalR);
   const best = ranked[0] && ranked[0].st.totalR > 0 ? ranked[0] : null;
   const days = Math.round((d.to - d.from) / 864e5);
@@ -386,10 +391,10 @@ function renderBacktest() {
       h('td', { class: 'num ' + (st.totalR > 0 ? 'pos' : st.totalR < 0 ? 'neg' : '') }, st.closed ? `${sgnUsd(st.totalR)} (${sgnR(st.totalR)})` : '–'),
       h('td', { class: 'num' }, st.closed ? sgnR(st.avgR) : '–'));
     rulesBox = h('div', { class: 'card-flat' }, h('h3', {}, 'Do the trader rules help?'),
-      h('p', { class: 'hint' }, 'Every signal versus only the A-grade ones (trend + 200 EMA agree, London/NY hours, trending market, room to target). Only A-grade signals are sent to Telegram.'),
+      h('p', { class: 'hint' }, 'Every signal versus only the approved ones (trend + 200 EMA agree, London/NY hours, trending market, room to target). Only approved signals are sent to Telegram.'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'tbl' },
         h('thead', {}, h('tr', {}, ...['', 'Trades', 'Win rate', 'Profit', 'Avg per trade'].map(x => h('th', {}, x)))),
-        h('tbody', {}, line('All signals', A), line('A-grade only', B)))));
+        h('tbody', {}, line('All signals', A), line('Approved only', B)))));
   }
   out.append(h('div', { class: 'bt-grid' }, verdict, rulesBox, h('div', { class: 'table-wrap' }, tbl), explain,
     h('div', { class: 'card-flat' }, h('h3', {}, 'Chart with every signal'), h('p', { class: 'hint' }, 'Arrows show where each strategy fired. Click a trade below to zoom to it.'), chartBox),
@@ -535,7 +540,7 @@ function renderGuide() {
     h('h3', {}, 'What the bot does, step by step'),
     h('ol', { class: 'steps' },
       h('li', {}, 'Every time a candle closes, it downloads the latest perpetual prices from Hyperliquid for every pair it watches.'),
-      h('li', {}, 'It runs all 4 strategies on those prices. Each strategy has strict rules, so it never guesses.'),
+      h('li', {}, 'It runs the Wyckoff strategy on 1-hour candles. Out of 7,680 tested combinations, it was the setup that stayed profitable on history it was never tuned on.'),
       h('li', {}, 'When a rule is met, it sends a signal: LONG or SHORT, the strategy name, the time, the order to place, stop loss and take profit.'),
       h('li', {}, 'It keeps watching. A limit order that never fills is marked expired. A trade ends when it hits take profit (profit) or stop loss (loss), or after a time limit.'),
       h('li', {}, 'Every result goes into History and Win rate, so after a few weeks you can see which strategy deserves your trust.')),
@@ -549,9 +554,9 @@ function renderGuide() {
       h('dt', {}, 'Take profit (TP)'), h('dd', {}, 'The price where you exit with your profit.'),
       h('dt', {}, 'R'), h('dd', {}, '1R is the amount you risk on one trade. With a $10,000 demo and 0.5% risk, 1R = $50. "+2R" means you made twice what you risked ($100). "−1R" means the stop was hit ($50 lost).'),
       h('dt', {}, 'Position size'), h('dd', {}, 'How much coin to buy or sell so that hitting the stop only costs your chosen risk. Change your account size and risk in Settings (the gear icon).'),
-      h('dt', {}, 'Win rate'), h('dd', {}, 'Out of all finished trades, how many made money. With a 2R target you only need to win more than about 34% of trades to make money overall.')),
-    h('h3', {}, 'The 4 strategies in plain English'),
-    h('div', { class: 'strat-explain' }, ...Object.values(S).map(s => h('div', { style: `--c:${s.color}` }, h('b', {}, `${s.name} `), h('span', { style: 'color:var(--muted)' }, `(${s.tf} candles)`), h('br'), s.plain))),
+      h('dt', {}, 'Win rate'), h('dd', {}, 'Out of all finished trades, how many made money. The bot uses a 1R target (win as much as you risk), so it needs to win more than about 55% of trades after fees to make money.')),
+    h('h3', {}, 'The strategies in plain English'),
+    h('div', { class: 'strat-explain' }, ...Object.values(ACTIVE).map(s => h('div', { style: `--c:${s.color}` }, h('b', {}, `${s.name} `), h('span', { style: 'color:var(--muted)' }, `(${s.tf} candles)`), h('br'), s.plain))),
     h('h3', {}, 'Copying a signal on Hyperliquid'),
     h('ol', { class: 'steps' },
       h('li', {}, 'Practise first on the Hyperliquid testnet (app.hyperliquid-testnet.xyz) with test funds, or use a small amount.'),

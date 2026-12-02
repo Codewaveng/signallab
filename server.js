@@ -33,11 +33,16 @@ const TG_TOKEN = (env.TELEGRAM_BOT_TOKEN || '').trim();
 const TZ = env.TIMEZONE || 'Africa/Lagos';                       // times in messages
 const ACCOUNT = +env.ACCOUNT_SIZE || 10000, RISK_PCT = +env.RISK_PCT || 0.5; // for position size in messages
 const PUBLIC_URL = env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '';
-const SETTINGS = { rr: +env.TARGET_R || 2, maxBars: +env.MAX_BARS || 96, limitExpiry: +env.LIMIT_EXPIRY_BARS || 16, feePct: +env.FEE_PCT || 0.06 };
+const D = E.DEFAULTS;
+const SETTINGS = {
+  rr: +env.TARGET_R || D.rr, maxBars: +env.MAX_BARS || D.maxBars, limitExpiry: +env.LIMIT_EXPIRY_BARS || D.limitExpiry,
+  feePct: +env.FEE_PCT || D.feePct, beAtR: env.BREAKEVEN_AT_R != null ? +env.BREAKEVEN_AT_R : D.beAtR,
+  minGrade: env.MIN_GRADE || D.minGrade, smcEntry: D.smcEntry,
+};
 
-// Which timeframe each strategy runs on. Silver Bullet needs small candles.
+// Which timeframe each enabled strategy runs on (set in engine.js).
 const PLAN = {};
-for (const [k, s] of Object.entries(E.STRATEGIES)) (PLAN[s.tf] = PLAN[s.tf] || []).push(k);
+for (const [k, s] of Object.entries(E.STRATEGIES)) if (D.enabled[k]) (PLAN[s.tf] = PLAN[s.tf] || []).push(k);
 
 // ---------------- market data ----------------
 const BYBIT_TF = { '1m': '1', '3m': '3', '5m': '5', '15m': '15', '30m': '30', '1h': '60', '4h': '240', '1d': 'D', '1w': 'W' };
@@ -214,7 +219,7 @@ function persist() {
   } catch (e) { console.error('save failed', e.message); }
 }
 const KEEP = ['strat', 'side', 't', 'barClose', 'entry', 'sl', 'tp', 'risk', 'kind', 'note', 'why', 'confluence', 'feeR',
-  'status', 'r', 'liveR', 'lastPrice', 'runMaxR', 'mfe', 'closeT', 'fillT', 'expiresAt', 'timeLimit', 'grade', 'checks', 'approved'];
+  'status', 'r', 'liveR', 'lastPrice', 'runMaxR', 'mfe', 'closeT', 'fillT', 'expiresAt', 'timeLimit', 'grade', 'checks', 'approved', 'exitRule', 'beOn'];
 const MAX_DAILY_LOSSES = env.MAX_DAILY_LOSSES != null ? +env.MAX_DAILY_LOSSES : 2; // stop alerting for the day after this many losses
 const dayKey = t => new Intl.DateTimeFormat('en-CA', { timeZone: env.TIMEZONE || 'Africa/Lagos' }).format(new Date(t));
 function lossesToday() {
@@ -319,7 +324,8 @@ function newText(s) {
       ? `📥 Order: LIMIT ${L ? 'BUY' : 'SELL'} at ${money(s.entry)}`
       : `📥 Order: MARKET ${L ? 'BUY' : 'SELL'} now (CMP about ${money(s.entry)})`,
     `🛑 Stop loss: ${money(s.sl)}`,
-    `🎯 Take profit: ${money(s.tp)}`,
+    s.exitRule ? `🎯 Take profit: when price snaps back (I'll message you "CLOSE NOW"). Max target ${money(s.tp)}` : `🎯 Take profit: ${money(s.tp)}`,
+    SETTINGS.beAtR ? `🛡 At +${SETTINGS.beAtR}R I'll tell you to move the stop to entry` : null,
     `📦 Size: ${qty < 1 ? qty.toPrecision(3) : qty.toFixed(2)} ${coin(s.sym)} (risking $${riskUsd().toFixed(0)})`,
     s.kind === 'limit' ? `⏳ Cancel the order if it hasn't filled by ${clock(s.expiresAt)}` : null,
     agree.length ? `🤝 Also agreeing: ${agree.join(', ')}` : null,
@@ -333,7 +339,7 @@ function newText(s) {
 
 function followUp(s, before, step) {
   const a = s.alerts, now = Date.now();
-  // only A-grade setups (all hard rules passed) are sent to Telegram; the rest stay on the dashboard for comparison
+  // only approved setups (every must-have rule passed) are sent to Telegram; the rest stay on the dashboard for comparison
   if (!s.approved) { Object.assign(a, { new: 1, clean: 1, remind: 1, filled: 1, entryCheck: 1, half: 1, result: 1 }); return; }
   // signals that existed before follow-ups were added: don't announce them late
   if (!a.new && now - (s.sentAt || 0) > 10 * 60000) a.new = 1;
@@ -376,8 +382,13 @@ function followUp(s, before, step) {
     else telegram(`✅ STILL OK TO ENTER\n${head(s)}\nPrice is ${money(s.lastPrice)}, still close to the entry (${sr(r)}). Same SL ${money(s.sl)} and TP ${money(s.tp)}.`);
   }
 
-  // halfway to target
-  if (s.status === 'open' && !a.half && (s.liveR || 0) >= 1) {
+  // stop moved to breakeven
+  if (s.status === 'open' && s.beOn && !a.be) {
+    a.be = 1; a.half = 1;
+    telegram(`🛡 MOVE STOP TO ENTRY\n${head(s)}\nPrice reached +${SETTINGS.beAtR}R. Move your stop loss to ${money(s.entry)} now, so this trade can't turn into a loss.`);
+  }
+  // halfway to target (only when breakeven management is off)
+  if (!SETTINGS.beAtR && s.status === 'open' && !a.half && (s.liveR || 0) >= 1) {
     a.half = 1;
     telegram(`📈 +1R · halfway to TP\n${head(s)}\nPrice ${money(s.lastPrice)}. Many traders move the stop to entry (${money(s.entry)}) here so the trade can't lose.`);
   }
@@ -386,7 +397,10 @@ function followUp(s, before, step) {
   if (E.FINAL[s.status] && !a.result) {
     a.result = 1;
     const H = head(s);
-    if (s.status === 'win') telegram(`✅ TAKE PROFIT HIT · PROFIT\n${H}\n${sr(s.r)} (${usd(s.r)} on your settings)\nClosed ${clock(s.closeT)}${link()}`);
+    const byRule = s.exitRule && Math.abs(s.r + 1 + (s.feeR || 0)) > 1e-6 && s.status !== 'breakeven';
+    if (byRule) telegram(`${s.r > 0 ? '✅ CLOSE NOW · PROFIT' : '⚠️ CLOSE NOW · small loss'}\n${H}\nPrice snapped back, the exit signal fired. Close the trade at market.\n${sr(s.r)} (${usd(s.r)} on your settings)${link()}`);
+    else if (s.status === 'win') telegram(`✅ TAKE PROFIT HIT · PROFIT\n${H}\n${sr(s.r)} (${usd(s.r)} on your settings)\nClosed ${clock(s.closeT)}${link()}`);
+    else if (s.status === 'breakeven') telegram(`🛡 BREAKEVEN\n${H}\nPrice came back to your entry after the stop was moved there. No loss except fees (${sr(s.r)}).${link()}`);
     else if (s.status === 'loss') telegram(`❌ STOP LOSS HIT · LOSS\n${H}\n${sr(s.r)} (${usd(s.r)} on your settings)\nClosed ${clock(s.closeT)}${link()}`);
     else if (s.status === 'timeout') telegram(`⏱ TIME LIMIT · trade closed\n${H}\nNeither SL nor TP was hit in time. Result ${sr(s.r)} (${usd(s.r)}).`);
     else if (s.status === 'missed') telegram(`⌛ TOO LATE · no trade\n${H}\nPrice hit the target before reaching your entry. Cancel the limit order.`);

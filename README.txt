@@ -4,7 +4,10 @@ Research and testing only. Not financial advice.
 WHAT IT DOES
   - Watches 20 liquid pairs every time a candle closes (live Hyperliquid perp prices;
     Bybit, OKX and Binance are backups).
-  - Runs 4 strategies: SMC, ICT Silver Bullet, Wyckoff, Price Action.
+  - Runs Wyckoff on 1-hour candles with a 1R target. Only setups that pass every
+    must-have rule (grade B or better) are sent. Chosen from 7,680 tested variants.
+    7 months, 20 pairs: 81 trades, 63% wins, +17.3R. About 1 signal every 2 days.
+    Removed after testing: SMC, Price Action, ICT Silver Bullet, Trend Pullback, 15m candles.
     (Volume Profile was removed: worst results in backtests.)
   - Sends a signal with: LONG/SHORT, strategy, time, order type (limit or market/CMP),
     entry, stop loss, take profit and position size.

@@ -116,7 +116,7 @@ select, input[type=number] { background: var(--surface); border: 1px solid var(-
 .res { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
 .res.win { background: var(--good-soft); color: var(--good); } .res.loss { background: var(--bad-soft); color: var(--bad); }
 .res.open { background: var(--accent-soft); color: var(--accent); } .res.pending { background: var(--info-soft); color: var(--info); }
-.res.timeout { background: var(--warn-soft); color: var(--warn); } .res.expired, .res.missed { background: var(--surface2); color: var(--muted); }
+.res.timeout, .res.breakeven { background: var(--warn-soft); color: var(--warn); } .res.expired, .res.missed { background: var(--surface2); color: var(--muted); }
 
 /* performance */
 .verdict { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; font-size: 15px; }

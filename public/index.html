@@ -42,7 +42,7 @@
     <button role="tab" data-tab="perf" aria-selected="false">Win rate</button>
     <button role="tab" data-tab="backtest" aria-selected="false">Backtest</button>
     <button role="tab" data-tab="guide" aria-selected="false">How it works</button>
-    <label class="onlyA" title="A-grade = passed all must-have trader rules. These are the only ones sent to Telegram."><input type="checkbox" id="onlyA"> A-grade signals only</label>
+    <label class="onlyA" title="Approved = passed every must-have trader rule (grade B, A or A+). Only these are sent to Telegram."><input type="checkbox" id="onlyA"> Approved signals only</label>
   </nav>
 
   <!-- LIVE -->
@@ -92,12 +92,12 @@
     <div class="section-head"><h2>Backtest</h2><p>Replays the strategies on past prices to see how they would have done. Takes a few seconds.</p></div>
     <div class="filters">
       <label>Coin <select id="bSym"><option value="BTCUSDT">BTC</option><option value="ETHUSDT">ETH</option><option value="SOLUSDT">SOL</option><option value="HYPEUSDT">HYPE</option><option value="XRPUSDT">XRP</option><option value="DOGEUSDT">DOGE</option></select></label>
-      <label>Candle size <select id="bTf"><option value="5m">5 minutes</option><option value="15m" selected>15 minutes</option><option value="1h">1 hour</option></select></label>
+      <label>Candle size <select id="bTf"><option value="15m">15 minutes</option><option value="1h" selected>1 hour (what the bot uses)</option></select></label>
       <label>How far back <select id="bBars"><option value="1500">Short</option><option value="3000" selected>Medium</option><option value="6000">Long</option></select></label>
-      <label>Target <select id="bRr"><option value="1">1R (small, hits often)</option><option value="1.5">1.5R</option><option value="2" selected>2R (balanced)</option><option value="3">3R (big, hits less)</option></select></label>
+      <label>Target <select id="bRr"><option value="1" selected>1R (what the bot uses)</option><option value="1.5">1.5R</option><option value="2">2R</option><option value="3">3R (big, hits less)</option></select></label>
       <button class="btn primary" id="btRun">Run backtest</button>
     </div>
-    <div id="btOut"><div class="empty-big">Pick a coin and press <b>Run backtest</b>. Tip: the ICT Silver Bullet only works on 5-minute candles.</div></div>
+    <div id="btOut"><div class="empty-big">Pick a coin and press <b>Run backtest</b>.</div></div>
   </section>
 
   <!-- GUIDE -->
